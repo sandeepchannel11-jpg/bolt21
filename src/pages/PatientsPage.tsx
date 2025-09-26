@@ -43,7 +43,8 @@ function PatientsPage() {
       // Get all bookings for this therapist
       const allBookings = JSON.parse(localStorage.getItem('mindcare_bookings') || '[]');
       const therapistBookings = allBookings.filter((booking: any) => 
-        booking.therapistName === user?.name || booking.therapistId === user?.id
+        (booking.therapistName === user?.name || booking.therapistId === user?.id) &&
+        booking.status !== 'deleted_by_therapist' // Exclude patients deleted by this therapist
       );
 
       // Get registered users to get patient details
@@ -89,7 +90,7 @@ function PatientsPage() {
             totalSessions: completedSessions.length,
             currentMood: Math.floor(latestMood / 2) + 1, // Convert 1-10 scale to 1-5
             diagnosis,
-            status: completedSessions.length > 0 ? 'active' : 'inactive',
+            status: 'active', // Only show active patients since we filter out deleted ones
             emergencyContact: {
               name: patientUser?.emergencyContactEmail?.split('@')[0] || 'Emergency Contact',
               phone: '+1 (555) 000-0000',
@@ -162,24 +163,24 @@ function PatientsPage() {
     }
 
     try {
-      // Remove patient from local state
-      setPatients(prev => prev.filter(p => p.id !== patientId));
-      
       // Find patient data for the toast message
       const patientToRemove = patients.find(p => p.id === patientId);
       const patientName = patientToRemove?.name || 'Patient';
       
-      // Update bookings to mark them as cancelled for this therapist-patient relationship
+      // Update bookings to mark them as deleted for this therapist-patient relationship
       const allBookings = JSON.parse(localStorage.getItem('mindcare_bookings') || '[]');
       const updatedBookings = allBookings.map((booking: any) => {
         // If this booking is between the current therapist and the patient being removed
         if ((booking.therapistName === user?.name || booking.therapistId === user?.id) && 
             booking.patientId === patientId) {
-          return { ...booking, status: 'cancelled', cancelledBy: 'therapist' };
+          return { ...booking, status: 'deleted_by_therapist', cancelledBy: 'therapist', deletedAt: new Date().toISOString() };
         }
         return booking;
       });
       localStorage.setItem('mindcare_bookings', JSON.stringify(updatedBookings));
+      
+      // Remove patient from local state after updating bookings
+      setPatients(prev => prev.filter(p => p.id !== patientId));
       
       // Dispatch custom event for real-time updates
       window.dispatchEvent(new CustomEvent('mindcare-data-updated'));
